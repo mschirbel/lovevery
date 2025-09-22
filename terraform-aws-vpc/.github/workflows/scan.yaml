@@ -1,0 +1,18 @@
+name: Lint & Security (VPC Module)
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - "*.tf"
+
+permissions:
+  contents: read
+  security-events: write
+  id-token: write
+
+jobs:
+  static-analysis:
+    uses: your-org/common-workflows/.github/workflows/terraform-module-scan@v1
+    with:
+      module_path: "."

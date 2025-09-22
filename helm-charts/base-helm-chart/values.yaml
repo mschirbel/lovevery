@@ -1,0 +1,59 @@
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  repository: "000000000000.dkr.ecr.us-east-1.amazonaws.com/your-app"
+  tag: "latest"
+  pullPolicy: IfNotPresent
+
+replicaCount: 1
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 3000
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+  # - secretName: example-tls
+  #   hosts: [example.com]
+
+config:
+  env: {}  # non-secret envs go here, e.g. FOO: "bar"
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+  # For IRSA:
+  # annotations:
+  #   eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/your-irsa-role
+
+aws:
+  region: us-east-1
+
+externalSecret:
+  enabled: true
+  refreshInterval: 1h
+  secretName: ""   # default: <fullname>-secrets (auto)
+  # AWS Secrets Manager keys to sync -> K8s secret keys
+  data: []
+  # Example:
+  # data:
+  #   - secretKey: DATABASE_URL
+  #     remoteRef:
+  #       key: prod/myapp/db
+  #       property: url
+
+resources: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

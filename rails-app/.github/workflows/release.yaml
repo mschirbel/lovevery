@@ -1,0 +1,81 @@
+name: CI/CD (Build → Dev Deploy → Approval → Prod)
+
+on:
+  push:
+    branches: [ "main" ]
+
+env:
+  ECR_REPO_URI: 123456789012.dkr.ecr.us-east-1.amazonaws.com/hello-api
+  AWS_REGION: us-east-1
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  # test_ruby:
+  #   name: Test App
+  #   uses: your-org/common-workflows/.github/workflows/test-app.yaml@v1
+
+  build_dev:
+    name: Build & Push (dev)
+    uses: your-org/common-workflows/.github/workflows/build-docker-image.yaml@v1
+    with:
+      role_arn: arn:aws:iam::123456789012:role/github-oidc-ecr
+      ecr_repo: ${{ env.ECR_REPO_URI }}
+      aws_region: ${{ env.AWS_REGION }}
+      dockerfile: ./Dockerfile
+      context: .
+
+  deploy_dev:
+    name: Deploy (dev)
+    needs: [ build_dev ]
+    uses: your-org/common-workflows/.github/workflows/deploy-helm-chart.yaml@v1
+    with:
+      environment: dev
+      role_arn: arn:aws:iam::123456789012:role/github-oidc-eks-deploy
+      aws_region: ${{ env.AWS_REGION }}
+      chart_uri: oci://123456789012.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/base-chart
+      chart_version: "1.0.0"
+      release_name: hello-api
+      namespace: apps
+      eks_cluster: eks-cluster
+      image_repository: ${{ env.ECR_REPO_URI }}
+      image_tag: ${{ github.sha }}
+
+  approval_prod:
+    name: Await approval (prod)
+    runs-on: ubuntu-latest
+    needs: [ deploy_dev ]
+    environment:
+      name: prod
+    steps:
+      - run: echo "Waiting on environment approval for PROD…"
+
+  build_prod:
+    name: Build & Push (prod)
+    needs: [ approval_prod ]
+    uses: your-org/common-workflows/.github/workflows/build-docker-image.yaml@v1
+    with:
+      role_arn: arn:aws:iam::123456789012:role/github-oidc-ecr
+      ecr_repo: ${{ env.ECR_REPO_URI }}
+      aws_region: ${{ env.AWS_REGION }}
+      dockerfile: ./Dockerfile
+      context: .
+
+  deploy_prod:
+    name: Deploy (prod)
+    needs: [ build_prod ]
+    uses: your-org/common-workflows/.github/workflows/deploy-helm-chart.yaml@v1
+    with:
+      environment: prod
+      role_arn: arn:aws:iam::123456789012:role/github-oidc-eks-deploy
+      aws_region: ${{ env.AWS_REGION }}
+      chart_uri: oci://123456789012.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/base-chart
+      chart_version: "1.0.0"
+      release_name: hello-api
+      namespace: apps
+      eks_cluster_dev: eks-dev
+      eks_cluster_prod: eks-prod
+      image_repository: ${{ env.ECR_REPO_URI }}
+      image_tag: ${{ github.sha }}

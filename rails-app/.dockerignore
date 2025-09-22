@@ -1,0 +1,9 @@
+.git
+.gitignore
+log
+tmp
+.bundle
+vendor/bundle
+node_modules
+coverage
+.DS_Store

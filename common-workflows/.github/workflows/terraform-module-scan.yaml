@@ -1,0 +1,106 @@
+name: Terraform Static Analysis (Reusable)
+
+on:
+  workflow_call:
+    inputs:
+      module_path:
+        description: "Path to the Terraform module to scan (e.g. ./modules/vpc)"
+        required: true
+        type: string
+      tf_version:
+        description: "Terraform version"
+        required: false
+        default: "1.32.0"
+        type: string
+      tflint_version:
+        description: "TFLint version"
+        required: false
+        default: "v0.59.0"
+        type: string
+      tflint_args:
+        description: "Extra args for tflint"
+        required: false
+        default: ""
+        type: string
+      tfsec_args:
+        description: "Extra args for tfsec"
+        required: false
+        default: "--soft-fail=false"
+        type: string
+    outputs:
+      tflint_result:
+        description: "TFLint exit status (0=pass)"
+        value: ${{ jobs.scan.outputs.tflint_result }}
+      tfsec_result:
+        description: "tfsec exit status (0=pass)"
+        value: ${{ jobs.scan.outputs.tfsec_result }}
+
+permissions:
+  id-token: write
+  contents: read
+  security-events: write   # to upload SARIF
+
+jobs:
+  scan:
+    name: TFLint & tfsec
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ inputs.module_path }}
+    outputs:
+      tflint_result: ${{ steps.tflint.outcome == 'success' && 0 || 1 }}
+      tfsec_result: ${{ steps.tfsec.outcome == 'success' && 0 || 1 }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform ${{ inputs.tf_version }}
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ inputs.tf_version }}
+
+      - name: Cache Terraform plugin dir
+        uses: actions/cache@v4
+        with:
+          path: ${{ inputs.module_path }}/.terraform
+          key: tf-${{ inputs.tf_version }}-${{ hashFiles(format('{0}/**/*.tf', inputs.module_path)) }}
+          restore-keys: |
+            tf-${{ inputs.tf_version }}-
+
+      - name: Terraform init (no backend)
+        run: terraform init -backend=false
+
+      - name: Install TFLint ${{ inputs.tflint_version }}
+        uses: terraform-linters/setup-tflint@v4
+        with:
+          tflint_version: ${{ inputs.tflint_version }}
+
+      - name: Configure TFLint plugins (optional if repo has .tflint.hcl)
+        run: |
+          if [[ -f ".tflint.hcl" ]]; then
+            tflint --init
+          fi
+
+      - name: Run TFLint
+        id: tflint
+        run: |
+          set -euo pipefail
+          tflint ${TFLINT_ARGS:-}
+        env:
+          TFLINT_ARGS: ${{ inputs.tflint_args }}
+
+      - name: Run tfsec (with SARIF output)
+        id: tfsec
+        uses: aquasecurity/tfsec-action@v2
+        with:
+          working_directory: ${{ inputs.module_path }}
+          additional_args: ${{ inputs.tfsec_args }}
+          # produce SARIF at default path: results.sarif
+
+      - name: Upload tfsec SARIF to GitHub Security
+        if: always()  # upload even if tfsec fails
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: results.sarif

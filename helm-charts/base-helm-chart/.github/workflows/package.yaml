@@ -1,0 +1,26 @@
+name: Publish Base Helm Chart to ECR
+
+on:
+  push:
+    branches: [ "main" ]
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+  CHART_URI: oci://123456789012.dkr.ecr.us-east-1.amazonaws.com/base-chart
+  ROLE_ARN: arn:aws:iam::123456789012:role/github-oidc-ecr
+
+jobs:
+  publish:
+    name: Package & Push Chart
+    uses: your-org/common-workflows/.github/workflows/package-helm-chart.yaml@v1
+    with:
+      role_arn: ${{ env.ROLE_ARN }}
+      aws_region: ${{ env.AWS_REGION }}
+      chart_path: ./app-base
+      chart_uri: ${{ env.CHART_URI }}
+      version: ""
+      app_version: ""
